@@ -1,27 +1,75 @@
 /* All styling for the Animator app. The .gleam files only attach class names. */
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
-html, body { width: 100%; height: 100%; overflow: hidden; }
+*, *::before, *::after { border-radius: 0 !important; }
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: "JetBrains Mono", monospace;
+}
+button, input, select, textarea, summary {
+  font-family: "JetBrains Mono", monospace;
+}
 
-/* ── Layout: two columns ─────────────────────────────────────────────────── */
+/* ── Layout: two tiled WM windows (Hyprland-style gaps) ──────────────────── */
+
+:root {
+  --wm-gap-out: 14px;
+  --wm-gap-in: 12px;
+  --wm-border: 2px;
+  --wm-desktop: #07070f;
+  --wm-border-active: #c4b5fd;
+  --wm-border-inactive: #4a4a6a;
+}
 
 .app {
+  position: relative;
   display: flex;
   width: 100vw;
   height: 100vh;
-  background: #1a1a2e;
+  padding: var(--wm-gap-out);
+  gap: 0;
+  background: var(--wm-desktop);
   color: #d4c5a0;
-  font-family: system-ui, sans-serif;
+  font-family: "JetBrains Mono", monospace;
   font-size: 14px;
 }
 
-/* Left column: the code editor. */
+/* Left tiled window: draw code + pickers + editor. */
 .code-col {
   width: 42%;
   min-width: 240px;
   flex-shrink: 0;
   display: flex;
   background: #0f0f1e;
+  border: var(--wm-border) solid var(--wm-border-inactive);
+  overflow: hidden;
+  transition: border-color 80ms linear;
+}
+
+/* Follow-mouse / click focus — Hyprland-style active border. */
+.code-col.wm-focused,
+.canvas-area.wm-focused {
+  border-color: var(--wm-border-active);
+  box-shadow: inset 0 0 0 1px rgba(196, 181, 253, 0.25);
+}
+
+/* Floated by Alt+drag; positioned by pane_split_ffi.mjs */
+.code-col.wm-floating,
+.canvas-area.wm-floating {
+  flex: none !important;
+  min-width: 200px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+}
+.code-col.wm-dragging,
+.canvas-area.wm-dragging {
+  border-color: var(--wm-border-active);
+  cursor: grabbing !important;
+}
+
+.app.wm-has-floating .col-splitter {
+  display: none;
 }
 
 /* The code column stays in the DOM when collapsed, so CodeMirror keeps its
@@ -29,27 +77,32 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
 .app.code-hidden .code-col { display: none; }
 .app.code-hidden .col-splitter { display: none; }
 
-/* Draggable gutter between code and animation. */
+/* Inter-window gap doubles as the resize gutter (gaps_in). */
 .col-splitter {
-  width: 5px;
+  width: var(--wm-gap-in);
   flex-shrink: 0;
   cursor: col-resize;
-  background: #2a2a4a;
-  border-left: 1px solid #3a3a5e;
-  border-right: 1px solid #3a3a5e;
+  background: transparent;
+  border: none;
   position: relative;
   z-index: 5;
 }
 .col-splitter:hover,
 .col-splitter.dragging {
-  background: #6a6aaa;
+  background: rgba(138, 138, 202, 0.18);
+}
+body.col-resizing,
+body.wm-moving {
+  cursor: grabbing !important;
+  user-select: none !important;
 }
 body.col-resizing {
   cursor: col-resize !important;
-  user-select: none !important;
 }
 body.col-resizing iframe,
-body.col-resizing canvas {
+body.col-resizing canvas,
+body.wm-moving iframe,
+body.wm-moving canvas {
   pointer-events: none;
 }
 
@@ -62,8 +115,9 @@ body.col-resizing canvas {
   background: #2a2a4a;
   color: #d4c5a0;
   border: 1px solid #4a4a8a;
-  border-radius: 4px;
+  border-radius: 0;
   cursor: pointer;
+  font-family: "JetBrains Mono", monospace;
   font-size: 14px;
   line-height: 1;
   padding: 5px 8px;
@@ -84,15 +138,16 @@ body.col-resizing canvas {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 14px;
-  background: #1a1a3e;
-  border-bottom: 1px solid #3a3a5e;
+  padding: 8px 12px;
+  background: #141428;
+  border-bottom: 1px solid #2e2e52;
 }
 .code-title {
   color: #e8d8b0;
-  font-family: 'Georgia', serif;
-  font-size: 16px;
-  letter-spacing: 1px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 /* Drawing + editor-mode pickers: under the title, above the editor. */
@@ -109,10 +164,10 @@ body.col-resizing canvas {
   min-width: 0;
   padding: 6px 8px;
   border: 1px solid #4a4a8a;
-  border-radius: 4px;
+  border-radius: 0;
   background: #0d0d1a;
   color: #d4c5a0;
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-family: "JetBrains Mono", monospace;
   font-size: 13px;
 }
 .editor-mode-select {
@@ -150,7 +205,7 @@ body.col-resizing canvas {
 }
 .code-editor .cm-editor { width: 100%; height: 100%; }
 .code-editor .ace_editor {
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace !important;
+  font-family: "JetBrains Mono", monospace !important;
   font-size: 13px !important;
   line-height: 1.5 !important;
   background: #0d0d1a !important;
@@ -185,7 +240,7 @@ body.col-resizing canvas {
   background: rgba(20, 20, 40, 0.95);
   color: #d4c5a0;
   border-top: 1px solid #3a3a5e;
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-family: "JetBrains Mono", monospace;
   font-size: 12px;
   pointer-events: none;
 }
@@ -197,7 +252,7 @@ body.col-resizing canvas {
 .reference {
   margin: 8px 14px 0;
   border: 1px solid #3a3a5e;
-  border-radius: 4px;
+  border-radius: 0;
   background: #0d0d1a;
   overflow: hidden;
 }
@@ -205,7 +260,7 @@ body.col-resizing canvas {
   padding: 6px 12px;
   cursor: pointer;
   color: #b8a888;
-  font-family: monospace;
+  font-family: "JetBrains Mono", monospace;
   font-size: 12px;
   user-select: none;
 }
@@ -217,7 +272,7 @@ body.col-resizing canvas {
 .reference-group { margin-top: 8px; }
 .reference-group-title {
   color: #8a8aca;
-  font-family: monospace;
+  font-family: "JetBrains Mono", monospace;
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -232,13 +287,13 @@ body.col-resizing canvas {
 }
 .reference-sig {
   color: #89ddff;
-  font-family: monospace;
+  font-family: "JetBrains Mono", monospace;
   font-size: 12px;
   white-space: pre;
 }
 .reference-desc { color: #6a7a8a; font-size: 11px; }
 
-/* ── Animation area (right column) ──────────────────────────────────────── */
+/* ── Animation area (right tiled window) ─────────────────────────────────── */
 
 .canvas-area {
   flex: 1;
@@ -249,6 +304,8 @@ body.col-resizing canvas {
   align-items: center;
   justify-content: center;
   background: #0a0a14;
+  border: var(--wm-border) solid var(--wm-border-inactive);
+  transition: border-color 80ms linear;
   container-type: size;
 }
 
@@ -289,10 +346,10 @@ body.col-resizing canvas {
   max-width: min(420px, 80%);
   padding: 14px 18px;
   border: 1px solid #c44;
-  border-radius: 6px;
+  border-radius: 0;
   background: rgba(80, 16, 16, 0.92);
   color: #ffd0d0;
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-family: "JetBrains Mono", monospace;
   font-size: 13px;
   line-height: 1.45;
   text-align: center;
@@ -314,9 +371,9 @@ body.col-resizing canvas {
   max-width: min(240px, 88%);
   padding: 8px 10px;
   border: 1px solid #3a3a5e;
-  border-radius: 5px;
-  background: rgba(15, 15, 30, 0.92);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  border-radius: 0;
+  background: rgba(15, 15, 30, 0.96);
+  box-shadow: none;
   font-size: 12px;
 }
 .playback-panel.controls-hidden {
@@ -367,7 +424,7 @@ body.col-resizing canvas {
 .slider-value {
   color: #b8a888;
   font-size: 11px;
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-family: "JetBrains Mono", monospace;
 }
 .slider-value {
   text-align: right;
@@ -395,7 +452,7 @@ body.col-resizing canvas {
   height: 18px;
   padding: 0;
   border: 1px solid #3a3a5e;
-  border-radius: 3px;
+  border-radius: 0;
   background: transparent;
   cursor: pointer;
   flex-shrink: 0;
@@ -411,10 +468,10 @@ body.col-resizing canvas {
   min-width: 0;
   padding: 3px 6px;
   border: 1px solid #4a4a8a;
-  border-radius: 4px;
+  border-radius: 0;
   background: #1a1a32;
   color: #e8d8b0;
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-family: "JetBrains Mono", monospace;
   font-size: 11px;
 }
 .effect-select:focus {
@@ -449,7 +506,7 @@ body.col-resizing canvas {
   display: flex;
   flex-direction: column;
   border: 1px solid #3a3a6a;
-  border-radius: 10px;
+  border-radius: 0;
   background: linear-gradient(165deg, #12122a 0%, #0a0a18 55%, #101028 100%);
   box-shadow:
     0 24px 64px rgba(0, 0, 0, 0.55),
@@ -513,7 +570,7 @@ body.col-resizing canvas {
   left: 12px;
   bottom: 12px;
   padding: 4px 8px;
-  border-radius: 4px;
+  border-radius: 0;
   background: rgba(10, 10, 20, 0.75);
   color: #6a6a9a;
   font-size: 11px;
@@ -543,10 +600,10 @@ body.col-resizing canvas {
   padding: 10px 12px;
   overflow: auto;
   border: 1px solid #2e2e52;
-  border-radius: 6px;
+  border-radius: 0;
   background: #080812;
   color: #c8c8e8;
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-family: "JetBrains Mono", monospace;
   font-size: 11px;
   line-height: 1.45;
   white-space: pre;
@@ -643,5 +700,168 @@ body.col-resizing canvas {
     border-right: none;
     border-bottom: 1px solid #2e2e52;
   }
+}
+
+/* ── Mini terminal (WM floating window) ──────────────────────────────────── */
+
+.term-root {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.term-window {
+  pointer-events: auto;
+  position: absolute;
+  left: var(--wm-gap-out);
+  bottom: var(--wm-gap-out);
+  width: min(560px, calc(100% - 2 * var(--wm-gap-out)));
+  height: min(340px, calc(100% - 2 * var(--wm-gap-out)));
+  min-width: 280px;
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+  background: #0a0a12;
+  border: var(--wm-border) solid var(--wm-border-inactive);
+  overflow: hidden;
+  transition: border-color 80ms linear;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
+  cursor: text;
+}
+
+.term-window.wm-focused {
+  border-color: var(--wm-border-active);
+  box-shadow:
+    inset 0 0 0 1px rgba(196, 181, 253, 0.25),
+    0 16px 48px rgba(0, 0, 0, 0.55);
+}
+
+.term-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  background: #121222;
+  border-bottom: 1px solid #2e2e52;
+  flex-shrink: 0;
+  cursor: default;
+}
+.term-titlebar .icon-btn {
+  cursor: pointer;
+}
+
+.term-title {
+  color: #8a8aca;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.term-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.term-scroll,
+.term-live {
+  margin: 0;
+  color: #c8e6c8;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.term-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  color: #b8d8b8;
+}
+
+.term-live {
+  flex: 0 0 auto;
+  max-height: 45%;
+  overflow: hidden;
+  color: #7CFC00;
+  border-top: 1px dashed #2e4e2e;
+  padding-top: 6px;
+}
+
+.term-prompt-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-top: auto;
+}
+
+.term-prompt {
+  color: #89ddff;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.term-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #e8d8b0;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  caret-color: #c4b5fd;
+}
+
+.term-input:disabled {
+  opacity: 0.55;
+}
+
+.term-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  z-index: 2;
+  background:
+    linear-gradient(
+      135deg,
+      transparent 0 46%,
+      #6a6aaa 46% 54%,
+      transparent 54% 62%,
+      #6a6aaa 62% 70%,
+      transparent 70% 100%
+    );
+}
+.term-resize:hover {
+  background:
+    linear-gradient(
+      135deg,
+      transparent 0 46%,
+      #c4b5fd 46% 54%,
+      transparent 54% 62%,
+      #c4b5fd 62% 70%,
+      transparent 70% 100%
+    );
+}
+
+body.term-resizing {
+  cursor: nwse-resize !important;
+  user-select: none !important;
+}
+body.term-resizing iframe,
+body.term-resizing canvas {
+  pointer-events: none;
 }
 

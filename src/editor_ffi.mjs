@@ -28,8 +28,7 @@ const ACE_BASE =
   "https://unpkg.com/ace-builds@1.36.5/src-min-noconflict";
 
 // Shared editor chrome so Regular ↔ Neovim does not jump.
-const EDITOR_FONT =
-  'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+const EDITOR_FONT = '"JetBrains Mono", monospace';
 const EDITOR_FONT_SIZE = 13;
 
 // ── Gleam highlighting (CodeMirror) ──────────────────────────────────────────

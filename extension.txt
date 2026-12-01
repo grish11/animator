@@ -22,3 +22,19 @@ Describe your extension(s) here before implementing them.
     Mirror H, Fidelity,
     Effects, colours, Undo/Clear/PNG, Apply to editor. Local unit tests:
     `gleam build && node --test ext_tests/*.test.mjs` (not Gradescope).
+- Sharp-corner UI + JetBrains Mono only: all `border-radius` forced to 0
+    (buttons, panels, Draw Studio, selects, colour inputs, etc.). App chrome,
+    CodeMirror, and Ace use JetBrains Mono exclusively (Google Fonts in
+    `index.html`; CSS + `editor_ffi.mjs`).
+- Example drawing `nixos`: stick-letter Paths that spell “NixOS”; Shape slider
+    thickens the strokes.
+- Tiled WM chrome (Hyprland-style): two sharp-corner windows (code | canvas)
+    with outer gaps (`gaps_out`) and an inter-window gap/resize gutter
+    (`gaps_in`) over a desktop background — not floating cards.
+- WM focus + move (`pane_split_ffi.mjs`): follow-mouse swaps the active
+    border colour. Alt+Left-drag floats and moves a window; Alt+T snaps both
+    back to the tiled layout.
+- Mini terminal (Term button, top-right): `user@animator:~/>` shell with
+    help/sl/cal/cmatrix/fasfetch/cowsay/clear/exit. `sl` and
+    `cmatrix` animate in-terminal; Alt+drag moves the term window; drag the
+    SE corner to resize. Click/press anywhere in the term to focus the prompt.

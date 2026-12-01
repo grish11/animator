@@ -12,6 +12,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/string
 import lustre
 import lustre/attribute as attr
 import lustre/effect.{type Effect}
@@ -22,6 +23,7 @@ import pane_split
 import parser
 import render
 import shape.{type Path}
+import terminal
 
 /// Your app's public address, once you've deployed it in Problem 13, such as
 /// "https://your-username.github.io/animator/".
@@ -117,6 +119,12 @@ pub type Model {
     studio_auto_close: Bool,
     studio_mirror: Bool,
     studio_pressure: Bool,
+    // Mini terminal overlay (sl / cal / cmatrix / …).
+    term_open: Bool,
+    term_lines: List(String),
+    term_input: String,
+    term_live: Option(String),
+    term_busy: Bool,
   )
 }
 
@@ -166,6 +174,14 @@ pub type Msg {
   StudioToggleAutoClose
   StudioToggleMirror
   StudioTogglePressure
+
+  // Mini terminal
+  OpenTerminal
+  CloseTerminal
+  TermInput(String)
+  TermSubmit
+  TermAnimFrame(String)
+  TermAnimDone
 }
 
 // ── Init ───────────────────────────────────────────────────────────────────────
@@ -213,11 +229,17 @@ pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
       studio_auto_close: True,
       studio_mirror: False,
       studio_pressure: True,
+      term_open: False,
+      term_lines: [],
+      term_input: "",
+      term_live: None,
+      term_busy: False,
     ),
     // Effects that happen automatically at the start go here.
     effect.batch([
       load_drawing(source),
       pane_split.mount(),
+      terminal.mount_chrome(),
       effect.from(fn(_dispatch) {
         render.set_palette(default_primary, default_secondary)
         render.set_color_effect("static")
@@ -692,6 +714,43 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
       #(Model(..model, studio_pressure: on), draw_studio.set_pressure(on))
     }
 
+    OpenTerminal -> #(
+      Model(
+        ..model,
+        term_open: True,
+        term_lines: [terminal.welcome()],
+        term_input: "",
+        term_live: None,
+        term_busy: False,
+      ),
+      effect.batch([terminal.stop(), terminal.focus()]),
+    )
+
+    CloseTerminal -> #(
+      Model(
+        ..model,
+        term_open: False,
+        term_busy: False,
+        term_live: None,
+        term_input: "",
+      ),
+      terminal.stop(),
+    )
+
+    TermInput(text) -> #(Model(..model, term_input: text), effect.none())
+
+    TermSubmit -> run_terminal_line(model)
+
+    TermAnimFrame(frame) -> #(
+      Model(..model, term_live: Some(frame)),
+      terminal.scroll(),
+    )
+
+    TermAnimDone -> #(
+      Model(..model, term_busy: False, term_live: None),
+      terminal.focus(),
+    )
+
     // After each keystroke in the editor, evaluate user code and draw paths.
     SetCode(text) -> {
       let drawings = set_drawing_source(model.drawings, model.selected, text)
@@ -705,6 +764,75 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
           Model(..model, source: text, drawings: drawings, error: Some(msg)),
           // Still show the code; clear the canvas when it doesn't run.
           push_model_drawing(model, [], True),
+        )
+      }
+    }
+  }
+}
+
+fn echo_line(model: Model, line: String) -> Model {
+  let prompt = "user@animator:~/> " <> line
+  Model(..model, term_lines: list.append(model.term_lines, [prompt]), term_input: "")
+}
+
+fn append_output(model: Model, output: String) -> Model {
+  case string.trim(output) {
+    "" -> model
+    text ->
+      Model(..model, term_lines: list.append(model.term_lines, [text]))
+  }
+}
+
+fn run_terminal_line(model: Model) -> #(Model, Effect(Msg)) {
+  case model.term_busy {
+    True -> #(model, effect.none())
+    False -> {
+      let raw = string.trim(model.term_input)
+      let model = echo_line(model, raw)
+      let #(cmd, args) = terminal.parse(raw)
+      case cmd {
+        "" -> #(model, terminal.focus())
+        "help" | "?" -> #(
+          append_output(model, terminal.welcome()),
+          terminal.focus(),
+        )
+        "clear" -> #(
+          Model(..model, term_lines: [], term_live: None),
+          terminal.focus(),
+        )
+        "exit" | "quit" | "q" -> #(
+          Model(
+            ..model,
+            term_open: False,
+            term_busy: False,
+            term_live: None,
+            term_input: "",
+          ),
+          terminal.stop(),
+        )
+        "cal" -> #(append_output(model, terminal.calendar()), terminal.focus())
+        "fasfetch" | "fastfetch" -> #(
+          append_output(model, terminal.fasfetch()),
+          terminal.focus(),
+        )
+        "cowsay" -> #(
+          append_output(model, terminal.cowsay(args)),
+          terminal.focus(),
+        )
+        "sl" -> #(
+          Model(..model, term_busy: True, term_live: Some("")),
+          terminal.run_sl(TermAnimFrame, TermAnimDone),
+        )
+        "cmatrix" | "matrix" -> #(
+          Model(..model, term_busy: True, term_live: Some("")),
+          terminal.run_matrix(TermAnimFrame, TermAnimDone),
+        )
+        _ -> #(
+          append_output(
+            model,
+            "command not found: " <> cmd <> "  (try help)",
+          ),
+          terminal.focus(),
         )
       }
     }
@@ -738,6 +866,7 @@ pub fn view(model: Model) -> Element(Msg) {
     ),
     view_anim(model),
     view_draw_studio(model),
+    view_terminal(model),
   ])
 }
 
@@ -803,6 +932,15 @@ fn view_export_bar(model: Model) -> Element(Msg) {
     html.button(
       [
         attr.class("icon-btn export-btn"),
+        attr.attribute("title", "Open mini terminal"),
+        attr.disabled(model.export_busy),
+        event.on_click(OpenTerminal),
+      ],
+      [html.text("Term")],
+    ),
+    html.button(
+      [
+        attr.class("icon-btn export-btn"),
         attr.attribute("title", "Open Draw Studio (mouse → Gleam)"),
         attr.disabled(model.export_busy),
         event.on_click(OpenDrawStudio),
@@ -828,6 +966,90 @@ fn view_export_bar(model: Model) -> Element(Msg) {
       [html.text(gif_label)],
     ),
   ])
+}
+
+fn view_terminal(model: Model) -> Element(Msg) {
+  case model.term_open {
+    False -> element.none()
+    True -> {
+      let scrollback = string.join(model.term_lines, with: "\n\n")
+      let live = case model.term_live {
+        Some(frame) -> frame
+        None -> ""
+      }
+      html.div(
+        [
+          attr.class("term-root"),
+          attr.attribute("role", "dialog"),
+          attr.attribute("aria-label", "Mini terminal"),
+        ],
+        [
+          html.div(
+            [
+              attr.class("term-window wm-window"),
+              attr.attribute("tabindex", "-1"),
+              attr.attribute(
+                "title",
+                "Click to type · drag corner to resize · Alt+drag to move",
+              ),
+            ],
+            [
+              html.div([attr.class("term-titlebar")], [
+                html.span([attr.class("term-title")], [
+                  html.text("user@animator — mini-term"),
+                ]),
+                html.button(
+                  [
+                    attr.class("icon-btn"),
+                    attr.attribute("title", "Close terminal"),
+                    event.on_click(CloseTerminal),
+                  ],
+                  [html.text("×")],
+                ),
+              ]),
+              html.div([attr.class("term-body")], [
+                html.pre([attr.class("term-scroll")], [html.text(scrollback)]),
+                case live {
+                  "" -> element.none()
+                  frame ->
+                    html.pre([attr.class("term-live")], [html.text(frame)])
+                },
+                html.form(
+                  [
+                    attr.class("term-prompt-row"),
+                    event.on_submit(fn(_fields) { TermSubmit }),
+                  ],
+                  [
+                    html.span([attr.class("term-prompt")], [
+                      html.text("user@animator:~/>"),
+                    ]),
+                    html.input([
+                      attr.id("term-input"),
+                      attr.class("term-input"),
+                      attr.attribute("autocomplete", "off"),
+                      attr.attribute("spellcheck", "false"),
+                      attr.attribute("autocapitalize", "off"),
+                      attr.disabled(model.term_busy),
+                      attr.value(model.term_input),
+                      event.on_input(TermInput),
+                    ]),
+                  ],
+                ),
+              ]),
+              html.div(
+                [
+                  attr.class("term-resize"),
+                  attr.attribute("title", "Drag to resize"),
+                  attr.attribute("aria-hidden", "true"),
+                ],
+                [],
+              ),
+            ],
+          ),
+        ],
+      )
+    }
+  }
 }
 
 fn view_draw_studio(model: Model) -> Element(Msg) {
