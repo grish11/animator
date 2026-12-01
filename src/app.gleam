@@ -34,7 +34,7 @@ pub const include_app_in_gallery = False
 
 /// A link to your video from Problem 14, which anyone with the link can watch.
 pub const video_url =
-  "https://drive.google.com/file/d/18OFUIUvd2TLrR_NTTMgb4K9fMWCs0w6K/view?usp=drive_link"
+  "https://drive.google.com/file/d/1ZAr2rZPAQWxRqDOSf1j9b31QtflHrvjO/view?usp=sharing"
 
 /// Set to True if you would like your video included in the course gallery.
 pub const include_video_in_gallery = True
